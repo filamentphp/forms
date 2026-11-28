@@ -63,3 +63,7 @@ Inside your view, you may access the Eloquent record using the `$getRecord()` fu
     {{ $getRecord()->name }}
 </div>
 ```
+
+## Accessing the current operation
+
+Inside your view, you can read the component's form operation using `$getContainer()->getOperation()`, usually `create`, `edit` or `view` in a panel resource. [Action modal forms](../../actions/modals#using-the-current-operation-in-a-modal-form) use action names such as `edit` or `manage.edit` instead.

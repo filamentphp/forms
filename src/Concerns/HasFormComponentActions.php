@@ -18,6 +18,8 @@ use function Livewire\store;
  */
 trait HasFormComponentActions
 {
+    protected bool $isMountingFormComponentAction = false;
+
     /**
      * @var array<string> | null
      */
@@ -49,77 +51,86 @@ trait HasFormComponentActions
             return null;
         }
 
-        if ($action->isDisabled()) {
-            return null;
-        }
-
-        $action->mergeArguments($arguments);
-
-        $form = $this->getMountedFormComponentActionForm(mountedAction: $action);
-
-        $result = null;
+        $originalArguments = $action->hasArguments() ? $action->getArguments() : null;
 
         try {
-            $action->beginDatabaseTransaction();
+            $action->mergeArguments($arguments);
 
-            if ($this->mountedFormComponentActionHasForm(mountedAction: $action)) {
-                $action->callBeforeFormValidated();
+            if ($action->isDisabled()) {
+                return null;
+            }
 
-                $form->getState(afterValidate: function (array $state) use ($action) {
-                    $action->callAfterFormValidated();
+            $form = $this->getMountedFormComponentActionForm(mountedAction: $action);
 
-                    $action->formData($state);
+            $result = null;
 
+            try {
+                $action->beginDatabaseTransaction();
+
+                if ($this->mountedFormComponentActionHasForm(mountedAction: $action)) {
+                    $action->callBeforeFormValidated();
+
+                    $form->getState(afterValidate: function (array $state) use ($action) {
+                        $action->callAfterFormValidated();
+
+                        $action->formData($state);
+
+                        $action->callBefore();
+                    });
+                } else {
                     $action->callBefore();
-                });
-            } else {
-                $action->callBefore();
+                }
+
+                $result = $action->call([
+                    'form' => $form,
+                ]);
+
+                $result = $action->callAfter() ?? $result;
+            } catch (Halt $exception) {
+                $exception->shouldRollbackDatabaseTransaction() ?
+                    $action->rollBackDatabaseTransaction() :
+                    $action->commitDatabaseTransaction();
+
+                return null;
+            } catch (Cancel $exception) {
+                $exception->shouldRollbackDatabaseTransaction() ?
+                    $action->rollBackDatabaseTransaction() :
+                    $action->commitDatabaseTransaction();
+            } catch (ValidationException $exception) {
+                $action->rollBackDatabaseTransaction();
+
+                if (! $this->mountedFormComponentActionShouldOpenModal(mountedAction: $action)) {
+                    $action->resetArguments();
+                    $action->resetFormData();
+
+                    $this->unmountFormComponentAction();
+                }
+
+                throw $exception;
+            } catch (Throwable $exception) {
+                $action->rollBackDatabaseTransaction();
+
+                throw $exception;
             }
 
-            $result = $action->call([
-                'form' => $form,
-            ]);
+            $action->commitDatabaseTransaction();
 
-            $result = $action->callAfter() ?? $result;
-        } catch (Halt $exception) {
-            $exception->shouldRollbackDatabaseTransaction() ?
-                $action->rollBackDatabaseTransaction() :
-                $action->commitDatabaseTransaction();
-
-            return null;
-        } catch (Cancel $exception) {
-            $exception->shouldRollbackDatabaseTransaction() ?
-                $action->rollBackDatabaseTransaction() :
-                $action->commitDatabaseTransaction();
-        } catch (ValidationException $exception) {
-            $action->rollBackDatabaseTransaction();
-
-            if (! $this->mountedFormComponentActionShouldOpenModal(mountedAction: $action)) {
-                $action->resetArguments();
-                $action->resetFormData();
-
-                $this->unmountFormComponentAction();
+            if (store($this)->has('redirect')) {
+                return $result;
             }
 
-            throw $exception;
-        } catch (Throwable $exception) {
-            $action->rollBackDatabaseTransaction();
+            $action->resetArguments();
+            $action->resetFormData();
 
-            throw $exception;
-        }
+            $this->unmountFormComponentAction();
 
-        $action->commitDatabaseTransaction();
-
-        if (store($this)->has('redirect')) {
             return $result;
+        } finally {
+            // Keep temporary call arguments out of subsequent availability checks.
+            if ($action->hasArguments()) {
+                $action->arguments($originalArguments);
+            }
         }
-
-        $action->resetArguments();
-        $action->resetFormData();
-
-        $this->unmountFormComponentAction();
-
-        return $result;
     }
 
     /**
@@ -132,7 +143,13 @@ trait HasFormComponentActions
         $this->mountedFormComponentActionsComponents[] = $component;
         $this->mountedFormComponentActionsData[] = [];
 
-        $action = $this->getMountedFormComponentAction();
+        $this->isMountingFormComponentAction = true;
+
+        try {
+            $action = $this->getMountedFormComponentAction();
+        } finally {
+            $this->isMountingFormComponentAction = false;
+        }
 
         if (! $action) {
             $this->unmountFormComponentAction();
@@ -206,13 +223,38 @@ trait HasFormComponentActions
         $actionNestingIndex ??= array_key_last($this->mountedFormComponentActions);
         $actionName = $this->mountedFormComponentActions[$actionNestingIndex] ?? null;
 
-        if (blank($actionName)) {
+        $action = null;
+
+        if (
+            filled($actionName) &&
+            ((! $actionNestingIndex) || $this->getMountedFormComponentAction($actionNestingIndex - 1))
+        ) {
+            $action = $this->getMountedFormComponentActionComponent($actionNestingIndex)
+                ?->getAction($actionName)
+                ?->arguments($this->mountedFormComponentActionsArguments[$actionNestingIndex] ?? []);
+        }
+
+        if ((! $action) || $action->isDisabled()) {
+            $shouldResetMountedActions = (! $this->isMountingFormComponentAction) || ($actionNestingIndex !== array_key_last($this->mountedFormComponentActions));
+
+            foreach (array_keys($this->cachedForms ?? []) as $formName) {
+                if (
+                    str_starts_with($formName, 'mountedFormComponentActionForm') &&
+                    ($shouldResetMountedActions || ($formName === "mountedFormComponentActionForm{$actionNestingIndex}"))
+                ) {
+                    unset($this->cachedForms[$formName]);
+                }
+            }
+
+            if ($shouldResetMountedActions && count($this->mountedFormComponentActions)) {
+                $this->resetMountedFormComponentActionProperties();
+                $this->closeFormComponentActionModal();
+            }
+
             return null;
         }
 
-        return $this->getMountedFormComponentActionComponent($actionNestingIndex)
-            ?->getAction($actionName)
-            ?->arguments($this->mountedFormComponentActionsArguments[$actionNestingIndex] ?? []);
+        return $action;
     }
 
     protected function getMountedFormComponentActionForm(?int $actionNestingIndex = null, ?Action $mountedAction = null): ?Form
@@ -280,7 +322,12 @@ trait HasFormComponentActions
 
     public function unmountFormComponentAction(bool $shouldCancelParentActions = true, bool $shouldCloseModal = true): void
     {
-        $action = $this->getMountedFormComponentAction();
+        // Resolve without availability checks, as the action may have disabled itself while running.
+        $actionNestingIndex = array_key_last($this->mountedFormComponentActions);
+        $actionName = $this->mountedFormComponentActions[$actionNestingIndex] ?? null;
+        $action = filled($actionName) ? $this->getMountedFormComponentActionComponent($actionNestingIndex)
+            ?->getAction($actionName)
+            ?->arguments($this->mountedFormComponentActionsArguments[$actionNestingIndex] ?? []) : null;
 
         if (! ($shouldCancelParentActions && $action)) {
             $this->popMountedFormComponentAction();
