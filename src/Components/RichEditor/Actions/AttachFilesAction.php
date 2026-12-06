@@ -30,8 +30,14 @@ class AttachFilesAction
                     ->acceptedFileTypes($component->getFileAttachmentsAcceptedFileTypes())
                     ->maxSize($component->getFileAttachmentsMaxSize())
                     ->storeFiles(false)
+                    // This field only accepts new uploads, so existing file paths are not
+                    // accepted or described.
+                    ->preventFilePathTampering()
+                    ->getUploadedFileUsing(static fn (): ?array => null)
                     ->required(blank($arguments['src'] ?? null))
-                    ->hiddenLabel(blank($arguments['src'] ?? null)),
+                    ->hiddenLabel(blank($arguments['src'] ?? null))
+                    // The modal still edits the alt text of existing images when the editor does not accept new files.
+                    ->visible($component->hasFileAttachments()),
                 TextInput::make('alt')
                     ->label(filled($arguments['src'] ?? null)
                         ? __('filament-forms::components.rich_editor.actions.attach_files.modal.form.alt.label.existing')

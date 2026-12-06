@@ -2,7 +2,6 @@
 
 namespace Filament\Forms\Components;
 
-use BackedEnum;
 use Closure;
 use Filament\Forms\Components\Contracts\CanHaveNumericState;
 use Filament\Schemas\Components\Concerns\CanStripCharactersFromState;
@@ -72,8 +71,16 @@ class TextInput extends Field implements CanHaveNumericState, Contracts\CanBeLen
     {
         parent::setUp();
 
-        $this->string(static fn (TextInput $component): bool => ! $component->isNumeric());
+        $this->textualState(static fn (TextInput $component): bool => ! $component->isNumeric());
         $this->rule('numeric', static fn (TextInput $component): bool => $component->isNumeric());
+        $this->rule(static fn (TextInput $component): Closure => static function (string $attribute, mixed $value, Closure $fail) use ($component): void {
+            // Numbers too large for a float, such as `1e999`, pass the `numeric` rule but are saved as `INF`.
+            if ((! is_numeric($value)) || is_finite(floatval($value))) {
+                return;
+            }
+
+            $fail($component->getValidationMessages()['numeric'] ?? 'validation.numeric')->translate();
+        }, static fn (TextInput $component): bool => $component->isNumeric());
         $this->rule('integer', static fn (TextInput $component): bool => $component->isInteger());
     }
 
@@ -454,18 +461,6 @@ class TextInput extends Field implements CanHaveNumericState, Contracts\CanBeLen
     {
         $state = $this->stripCharactersFromState($state);
         $state = $this->trimState($state);
-
-        // `parent::` only converts enums to their value after this, so convert integer-backed enums here.
-        // Custom validation mutations must still receive the original enum.
-        if ((! $this->mutateStateForValidationUsing) && (! $this->isNumeric()) && ($state instanceof BackedEnum) && is_int($state->value)) {
-            $state = $state->value;
-        }
-
-        // A non-numeric input is validated with the `string` rule, which rejects integers and
-        // floats written into the state from PHP (`$set()`, `default()`, `formatStateUsing()`).
-        if ((! $this->isNumeric()) && (is_int($state) || is_float($state))) {
-            $state = (string) $state;
-        }
 
         return parent::mutateStateForValidation($state);
     }
