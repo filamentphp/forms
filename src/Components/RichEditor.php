@@ -365,14 +365,14 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained, HasE
                 ->iconAlias(FormsIconAlias::COMPONENTS_RICH_EDITOR_TOOLBAR_ATTACH_FILES),
             RichEditorTool::make('customBlocks')
                 ->label(__('filament-forms::components.rich_editor.tools.custom_blocks'))
-                ->jsHandler('togglePanel(\'customBlocks\')')
-                ->activeJsExpression('isPanelActive(\'customBlocks\')')
+                ->jsHandler("togglePanel('customBlocks')")
+                ->activeJsExpression("isPanelActive('customBlocks')")
                 ->icon(Heroicon::SquaresPlus)
                 ->iconAlias(FormsIconAlias::COMPONENTS_RICH_EDITOR_TOOLBAR_CUSTOM_BLOCKS),
             RichEditorTool::make('mergeTags')
                 ->label(__('filament-forms::components.rich_editor.tools.merge_tags'))
-                ->jsHandler('togglePanel(\'mergeTags\')')
-                ->activeJsExpression('isPanelActive(\'mergeTags\')')
+                ->jsHandler("togglePanel('mergeTags')")
+                ->activeJsExpression("isPanelActive('mergeTags')")
                 ->icon('fi-o-merge-tag')
                 ->iconAlias(FormsIconAlias::COMPONENTS_RICH_EDITOR_TOOLBAR_MERGE_TAGS),
             RichEditorTool::make('horizontalRule')
@@ -584,7 +584,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained, HasE
                         return;
                     }
 
-                    if ($canUploadsReplaceIds && ($component->getUploadedFileAttachment($id) !== null)) {
+                    if ($canUploadsReplaceIds && ($component->getUploadedFileAttachment($id) instanceof TemporaryUploadedFile)) {
                         $replacedIds[] = $id;
 
                         continue;
@@ -643,7 +643,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained, HasE
 
                     $attachment = $this->getUploadedFileAttachment($node->attrs->id);
 
-                    if ($attachment) {
+                    if ($attachment instanceof TemporaryUploadedFile) {
                         $node->attrs->id = $this->saveUploadedFileAttachment($attachment);
                         $node->attrs->src = $this->getFileAttachmentUrl($node->attrs->id);
 
@@ -699,7 +699,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained, HasE
             return true;
         }
 
-        if ($this->allowFileAttachmentPathUsing) {
+        if ($this->allowFileAttachmentPathUsing instanceof Closure) {
             return (bool) $this->evaluate($this->allowFileAttachmentPathUsing, [
                 'file' => $file,
             ]);
@@ -794,7 +794,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained, HasE
     {
         $fileAttachmentProvider = $this->getFileAttachmentProvider();
 
-        if (! $fileAttachmentProvider) {
+        if (! $fileAttachmentProvider instanceof FileAttachmentProvider) {
             return;
         }
 
@@ -1115,7 +1115,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained, HasE
 
     public function getFileAttachmentUrl(mixed $file): ?string
     {
-        if ($this->getFileAttachmentUrlUsing || (! $this->getFileAttachmentProvider())) {
+        if ($this->getFileAttachmentUrlUsing instanceof Closure || (! $this->getFileAttachmentProvider() instanceof FileAttachmentProvider)) {
             return $this->getBaseFileAttachmentUrl($file);
         }
 
@@ -1367,7 +1367,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained, HasE
     #[Renderless]
     public function getMentionSearchResultsForJs(?string $search = null, ?string $triggerCharacter = '@'): array
     {
-        $triggerCharacter = $triggerCharacter ?? '@';
+        $triggerCharacter ??= '@';
 
         $providers = $this->getMentionProviders();
 
@@ -1663,7 +1663,7 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained, HasE
 
         $result = collect();
 
-        if (! empty($ungrouped)) {
+        if ($ungrouped !== []) {
             $result->put('', collect($ungrouped));
         }
 

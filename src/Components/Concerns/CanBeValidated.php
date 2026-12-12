@@ -97,7 +97,7 @@ trait CanBeValidated
      */
     public function doesntStartWith(array | Arrayable | string | Closure $values, bool | Closure $condition = true): static
     {
-        $this->rule(static function (Field $component) use ($values) {
+        $this->rule(static function (Field $component) use ($values): string {
             $values = $component->evaluate($values);
 
             if ($values instanceof Arrayable) {
@@ -119,7 +119,7 @@ trait CanBeValidated
      */
     public function doesntEndWith(array | Arrayable | string | Closure $values, bool | Closure $condition = true): static
     {
-        $this->rule(static function (Field $component) use ($values) {
+        $this->rule(static function (Field $component) use ($values): string {
             $values = $component->evaluate($values);
 
             if ($values instanceof Arrayable) {
@@ -141,7 +141,7 @@ trait CanBeValidated
      */
     public function endsWith(array | Arrayable | string | Closure $values, bool | Closure $condition = true): static
     {
-        $this->rule(static function (Field $component) use ($values) {
+        $this->rule(static function (Field $component) use ($values): string {
             $values = $component->evaluate($values);
 
             if ($values instanceof Arrayable) {
@@ -175,7 +175,7 @@ trait CanBeValidated
                         ->where($column, $value)
                         ->withoutGlobalScope(SoftDeletingScope::class);
 
-                    if ($modifyRuleUsing) {
+                    if ($modifyRuleUsing instanceof Closure) {
                         $query = $component->evaluate($modifyRuleUsing, [
                             'query' => $query,
                         ]) ?? $query;
@@ -191,7 +191,7 @@ trait CanBeValidated
 
             $rule = Rule::exists($table, $column);
 
-            if ($modifyRuleUsing) {
+            if ($modifyRuleUsing instanceof Closure) {
                 $rule = $component->evaluate($modifyRuleUsing, [
                     'rule' => $rule,
                 ]) ?? $rule;
@@ -205,7 +205,7 @@ trait CanBeValidated
 
     public function scopedExists(string | Closure | null $model = null, string | Closure | null $column = null, ?Closure $modifyQueryUsing = null): static
     {
-        $this->rule(static function (Field $component) use ($column, $modifyQueryUsing, $model) {
+        $this->rule(static function (Field $component) use ($column, $modifyQueryUsing, $model): Closure {
             $model = $component->evaluate($model) ?? $component->getModel();
             $column = $component->evaluate($column) ?? $component->getName();
 
@@ -213,7 +213,7 @@ trait CanBeValidated
                 $query = $model::query()
                     ->where($column, $value);
 
-                if ($modifyQueryUsing) {
+                if ($modifyQueryUsing instanceof Closure) {
                     $query = $component->evaluate($modifyQueryUsing, [
                         'query' => $query,
                     ]) ?? $query;
@@ -297,7 +297,7 @@ trait CanBeValidated
 
     public function multipleOf(int | float | Closure $value): static
     {
-        $this->rule(static function (Field $component) use ($value) {
+        $this->rule(static function (Field $component) use ($value): string {
             return 'multiple_of:' . $component->evaluate($value);
         }, static fn (Field $component): bool => filled($component->evaluate($value)));
 
@@ -328,7 +328,7 @@ trait CanBeValidated
 
     public function notRegex(string | Closure | null $pattern): static
     {
-        $this->rule(static function (Field $component) use ($pattern) {
+        $this->rule(static function (Field $component) use ($pattern): string {
             return 'not_regex:' . $component->evaluate($pattern);
         }, static fn (Field $component): bool => filled($component->evaluate($pattern)));
 
@@ -440,7 +440,7 @@ trait CanBeValidated
      */
     public function startsWith(array | Arrayable | string | Closure $values, bool | Closure $condition = true): static
     {
-        $this->rule(static function (Field $component) use ($values) {
+        $this->rule(static function (Field $component) use ($values): string {
             $values = $component->evaluate($values);
 
             if ($values instanceof Arrayable) {
@@ -603,7 +603,7 @@ trait CanBeValidated
                     ),
                 );
 
-            if ($modifyRuleUsing) {
+            if ($modifyRuleUsing instanceof Closure) {
                 $rule = $component->evaluate($modifyRuleUsing, [
                     'rule' => $rule,
                 ]) ?? $rule;
@@ -617,7 +617,7 @@ trait CanBeValidated
 
     public function scopedUnique(string | Closure | null $model = null, string | Closure | null $column = null, Model | Closure | null $ignorable = null, ?bool $ignoreRecord = null, ?Closure $modifyQueryUsing = null): static
     {
-        $this->rule(static function (Field $component) use ($column, $ignorable, $ignoreRecord, $modifyQueryUsing, $model) {
+        $this->rule(static function (Field $component) use ($column, $ignorable, $ignoreRecord, $modifyQueryUsing, $model): Closure {
             $ignoreRecord ??= $component->shouldUniqueValidationIgnoreRecordByDefault();
 
             $model = $component->evaluate($model) ?? $component->getModel();
@@ -634,7 +634,7 @@ trait CanBeValidated
                     $query->whereKeyNot($ignorable);
                 }
 
-                if ($modifyQueryUsing) {
+                if ($modifyQueryUsing instanceof Closure) {
                     $query = $component->evaluate($modifyQueryUsing, [
                         'query' => $query,
                     ]) ?? $query;
@@ -665,7 +665,7 @@ trait CanBeValidated
 
     public function distinct(bool | Closure $condition = true): static
     {
-        $this->rule(static function (Field $component, mixed $rawState) {
+        $this->rule(static function (Field $component, mixed $rawState): Closure {
             return function (string $attribute, mixed $value, Closure $fail) use ($component, $rawState): void {
                 if (blank($rawState)) {
                     return;
@@ -1055,7 +1055,7 @@ trait CanBeValidated
             if (is_array($stateValues)) {
                 $stateValues = array_map(
                     static fn ($value) => $value instanceof BackedEnum ? $value->value : $value,
-                    $stateValues
+                    $stateValues,
                 );
                 $stateValues = implode(',', $stateValues);
             } elseif (is_bool($stateValues)) {
