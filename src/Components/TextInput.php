@@ -56,12 +56,12 @@ class TextInput extends Field implements CanHaveNumericState, Contracts\CanBeLen
     /**
      * @var scalar | Closure | null
      */
-    protected $maxValue = null;
+    protected $maxValue;
 
     /**
      * @var scalar | Closure | null
      */
-    protected $minValue = null;
+    protected $minValue;
 
     protected string | Closure | null $telRegex = null;
 
@@ -193,7 +193,7 @@ class TextInput extends Field implements CanHaveNumericState, Contracts\CanBeLen
     public function copyable(
         bool | Closure $condition = true,
         string | Closure | null $copyMessage = null,
-        int | Closure | null $copyMessageDuration = null
+        int | Closure | null $copyMessageDuration = null,
     ): static {
         $this->isCopyable = $condition;
 
@@ -216,7 +216,7 @@ class TextInput extends Field implements CanHaveNumericState, Contracts\CanBeLen
     {
         $this->isTel = $condition;
 
-        $this->regex(static fn (TextInput $component) => $component->evaluate($condition) ? $component->getTelRegex() : null);
+        $this->regex(static fn (TextInput $component): ?string => $component->evaluate($condition) ? $component->getTelRegex() : null);
 
         return $this;
     }
@@ -269,15 +269,25 @@ class TextInput extends Field implements CanHaveNumericState, Contracts\CanBeLen
     {
         if ($type = $this->evaluate($this->type)) {
             return $type;
-        } elseif ($this->isEmail()) {
+        }
+
+        if ($this->isEmail()) {
             return 'email';
-        } elseif ($this->isNumeric()) {
+        }
+
+        if ($this->isNumeric()) {
             return 'number';
-        } elseif ($this->isPassword()) {
+        }
+
+        if ($this->isPassword()) {
             return 'password';
-        } elseif ($this->isTel()) {
+        }
+
+        if ($this->isTel()) {
             return 'tel';
-        } elseif ($this->isUrl()) {
+        }
+
+        if ($this->isUrl()) {
             return 'url';
         }
 
@@ -415,7 +425,7 @@ class TextInput extends Field implements CanHaveNumericState, Contracts\CanBeLen
                 'step' => $this->getStep(),
                 'type' => $type,
                 $this->applyStateBindingModifiers($isPasswordRevealable ? 'wire:model.fill' : 'wire:model') => $statePath,
-                'x-bind:type' => $isPasswordRevealable ? 'isPasswordRevealed ? \'text\' : \'password\'' : null,
+                'x-bind:type' => $isPasswordRevealable ? "isPasswordRevealed ? 'text' : 'password'" : null,
                 'x-mask' . ($mask instanceof RawJs ? ':dynamic' : '') => filled($mask) ? $mask : null,
             ], escape: false)
             ->class([

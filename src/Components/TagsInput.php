@@ -99,7 +99,7 @@ class TagsInput extends Field implements Contracts\HasAffixes, Contracts\HasNest
         }
 
         $state = explode($separator, $state ?? '');
-        $state = array_values(array_filter($state, static fn (string $tag): bool => filled($tag)));
+        $state = array_values(array_filter($state, filled(...)));
 
         $this->state($state);
     }
@@ -208,9 +208,8 @@ class TagsInput extends Field implements Contracts\HasAffixes, Contracts\HasNest
         if (is_array($state)) {
             $state = array_map(function (mixed $value): mixed {
                 $value = $this->stripCharactersFromState($value);
-                $value = $this->trimState($value);
 
-                return $value;
+                return $this->trimState($value);
             }, $state);
         } else {
             $state = $this->stripCharactersFromState($state);
