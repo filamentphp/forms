@@ -19,10 +19,12 @@ use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasExtraAlpineAttributes;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Facades\FilamentColor;
 use Filament\Support\Facades\FilamentIcon;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\Services\RelationshipJoiner;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
+use Filament\Support\View\Components\BadgeComponent;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Connection;
@@ -304,7 +306,7 @@ class Select extends Field implements Contracts\CanDisableOptions, Contracts\Has
             ->iconButton()
             ->modalHeading($this->getCreateOptionModalHeading() ?? __('filament-forms::components.select.actions.create_option.modal.heading'))
             ->modalSubmitActionLabel(__('filament-forms::components.select.actions.create_option.modal.actions.create.label'))
-            ->extraModalFooterActions(fn (Action $action, Select $component): array => $component->isMultiple() ? [
+            ->extraModalFooterActions(static fn (Action $action, Select $component): array => $component->isMultiple() ? [
                 $action->makeModalSubmitAction('createAnother', arguments: ['another' => true])
                     ->label(__('filament-forms::components.select.actions.create_option.modal.actions.create_another.label')),
             ] : []);
@@ -414,6 +416,7 @@ class Select extends Field implements Contracts\CanDisableOptions, Contracts\Has
         }
 
         $action = Action::make($this->getEditOptionActionName())
+            ->schemaComponent($this)
             ->label(__('filament-forms::components.select.actions.edit_option.label'))
             ->schema(static function (Select $component, Schema $schema): array | Schema | null {
                 return $component->getEditOptionActionForm(
@@ -441,7 +444,7 @@ class Select extends Field implements Contracts\CanDisableOptions, Contracts\Has
             ->iconButton()
             ->modalHeading($this->getEditOptionModalHeading() ?? __('filament-forms::components.select.actions.edit_option.modal.heading'))
             ->modalSubmitActionLabel(__('filament-forms::components.select.actions.edit_option.modal.actions.save.label'))
-            ->visible(fn (): bool => filled($this->getState()));
+            ->visible(static fn (Select $component): bool => filled($component->getState()));
 
         if ($this->modifyManageOptionActionsUsing instanceof Closure) {
             $action = $this->evaluate($this->modifyManageOptionActionsUsing, [
@@ -1013,7 +1016,7 @@ class Select extends Field implements Contracts\CanDisableOptions, Contracts\Has
             $schema->getRecord()?->update($data);
         });
 
-        $this->dehydrated(fn (Select $component): bool => (! $component->isMultiple()) && $component->isSaved());
+        $this->dehydrated(static fn (Select $component): bool => (! $component->isMultiple()) && $component->isSaved());
 
         return $this;
     }
@@ -2005,7 +2008,7 @@ class Select extends Field implements Contracts\CanDisableOptions, Contracts\Has
     public function shouldRenderRequiredMarkDescription(): bool
     {
         return parent::shouldRenderRequiredMarkDescription()
-            && (! ($this->isRequired() && (! $this->isDisabled())));
+            && (! $this->isRequired() || $this->isDisabled());
     }
 
     public function toEmbeddedHtml(): string
@@ -2154,6 +2157,7 @@ class Select extends Field implements Contracts\CanDisableOptions, Contracts\Has
                         x-load
                         x-load-src="<?= e(FilamentAsset::getAlpineComponentSrc('select', 'filament/forms')) ?>"
                         x-data="selectFormComponent({
+                                    badgeColorClasses: <?= Js::from(implode(' ', FilamentColor::getComponentClasses(BadgeComponent::class, 'primary'))) ?>,
                                     canOptionLabelsWrap: <?= Js::from($canOptionLabelsWrap) ?>,
                                     canSelectPlaceholder: <?= Js::from($canSelectPlaceholder) ?>,
                                     clearButtonLabel: <?= Js::from(__('filament-forms::components.select.actions.clear.label')) ?>,
